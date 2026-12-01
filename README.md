@@ -13,7 +13,24 @@ A simple Docker service that combines multiple Cloudflare challenge solvers behi
 - [FlareSolverr-Go](https://github.com/Rorqualx/flaresolverr-go) — independent Go implementation of the FlareSolverr API, configured as a standard `/v1` backend.
 - [cf-solver](https://github.com/North-web-dev/cf-solver) — local TLS/HTTP2 fingerprinting plus Camoufox browser fallback. Integrated through an adapter for `request.get` and `request.post`; session commands are not supported.
 
-The aggregate races enabled backends for `request.*` commands and returns the first successful result. Session commands are forwarded to the first configured backend. For that reason, the recommended stack keeps Momentarr as the Solverr-facing backend; setting `SOLVERR_URL` as well makes Solverr race Momentarr directly and can bypass Momentarr's cache.
+## Fallback and response validation
+
+The aggregate does **not** treat an HTTP 200 from a solver, or merely `status: "ok"`, as proof that Cloudflare was bypassed. Every backend response passes through a shared validator before it is returned to the caller.
+
+The validator checks that:
+
+- the FlareSolverr envelope has `status: "ok"` and a `solution` object;
+- the solution contains a numeric target HTTP status and non-empty HTML;
+- target HTTP 403 and 429 responses are rejected as blocks, and 5xx responses are rejected as server errors;
+- strong Cloudflare/CAPTCHA challenge markers are absent (for example, the Cloudflare challenge platform script or the "Just a moment..." interstitial).
+
+A normal target 404 is allowed because it can be a genuine page returned by the website. Generic words such as `captcha` or `cloudflare` on their own do not cause rejection, to avoid false positives on ordinary content.
+
+When a backend fails or returns a page that fails validation, the aggregate tries the next backend. It returns the first **validated** page; if all backends fail validation, the aggregate returns an error instead of passing a challenge page to the caller.
+
+Backend order is adaptive per target hostname. Momentarr is first by default when configured, preserving its cache/serialization role. The aggregate records only per-hostname success/failure counters in memory and prefers backends with a better observed success ratio on subsequent requests to that hostname. This history resets when the aggregate restarts; it does not persist URLs, cookies, HTML or request bodies. Ties retain the configured order.
+
+Session commands are still forwarded to the first configured backend. The recommended stack keeps Momentarr first; do not set `SOLVERR_URL` alongside `MOMENTARR_URL` unless you intentionally want direct Solverr requests that bypass Momentarr.
 
 ## Installation
 
