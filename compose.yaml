@@ -3,40 +3,85 @@ services:
     image: ghcr.io/flaresolverr/flaresolverr:latest
     container_name: flaresolverr
     environment:
-      - LOG_LEVEL=info
-      - PORT=8192
+      LOG_LEVEL: info
+      PORT: "8192"
     restart: unless-stopped
 
   byparr:
     image: ghcr.io/thephaseless/byparr:latest
     container_name: byparr
     environment:
-      - LOG_LEVEL=info
-      - PORT=8193
+      LOG_LEVEL: info
+      PORT: "8193"
     restart: unless-stopped
 
   trawl:
     image: ghcr.io/germondai/trawl:latest
     container_name: trawl
     environment:
-      - LOG_LEVEL=info
-      - PORT=8194
+      LOG_LEVEL: info
+      PORT: "8194"
+    restart: unless-stopped
+
+  # Solverr provides the FlareSolverr-compatible API. Momentarr sits in front
+  # of it to cache clearance cookies and serialize browser solves.
+  solverr:
+    image: ghcr.io/unseensnick/solverr:latest
+    container_name: solverr
+    shm_size: 512mb
+    expose:
+      - "8191"
+    restart: unless-stopped
+
+  momentarr:
+    image: ghcr.io/drumandbytes/momentarr:latest
+    container_name: momentarr
+    environment:
+      PORT: "8191"
+      BACKEND_URL: http://solverr:8191
+      BACKEND_CONCURRENCY: "1"
+      COOKIE_DIR: /tmp/momentarr-cookies
+      COOKIE_TTL_HOURS: "720"
+      LOG_LEVEL: info
+    expose:
+      - "8191"
+    depends_on:
+      - solverr
+    restart: unless-stopped
+
+  # This project has its own /html and /cookies API, so the aggregate
+  # includes a small native adapter for request.get.
+  cloudflare-bypass:
+    image: ghcr.io/sarperavci/cloudflarebypassforscraping:latest
+    container_name: cloudflare-bypass
+    environment:
+      PORT: "8000"
+      CF_CACHE_ENABLED: "true"
+      CF_BROWSERS: "2"
+    expose:
+      - "8000"
     restart: unless-stopped
 
   flaresolverr-aggregate:
     image: ghcr.io/ggjorven/flaresolverr-aggregate:latest
     container_name: flaresolverr-aggregate
     environment:
-      - LOG_LEVEL=info
-      - FLARESOLVERR_URL=http://flaresolverr:8192/v1
-      - BYPARR_URL=http://byparr:8193/v1
-      - TRAWL_URL=http://trawl:8194/v1
+      LOG_LEVEL: info
+      PORT: "8191"
+      FLARESOLVERR_URL: http://flaresolverr:8192/v1
+      BYPARR_URL: http://byparr:8193/v1
+      TRAWL_URL: http://trawl:8194/v1
+      MOMENTARR_URL: http://momentarr:8191/v1
+      CLOUDFLARE_BYPASS_URL: http://cloudflare-bypass:8000
+      # Optional: use Solverr directly as another racing backend. This bypasses
+      # Momentarr's cache, so leave it unset unless you explicitly want that.
+      # SOLVERR_URL: http://solverr:8191/v1
     ports:
-      - 8191:8191
+      - "8191:8191"
     depends_on:
       - flaresolverr
       - byparr
       - trawl
-    # HEALTHCHECK is in Dockerfile
+      - momentarr
+      - cloudflare-bypass
     restart: unless-stopped
-
