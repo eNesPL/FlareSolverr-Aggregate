@@ -81,6 +81,8 @@ impl CfSolver {
 
 #[async_trait::async_trait]
 impl Solver for CfSolver {
+    fn name(&self) -> &str { &self.name }
+
     async fn request(&self, client: Client, payload: Value, timeout: u64) -> Result<Value, ()> {
         let command = payload.get("cmd").and_then(Value::as_str).unwrap_or("");
         let method = match command {
