@@ -15,17 +15,17 @@ The aggregate races enabled backends for `request.*` commands and returns the fi
 
 ## Installation
 
-Pre-built images from the upstream project are published to the GitHub Container Registry at
-[`ghcr.io/ggjorven/flaresolverr-aggregate`](https://github.com/Ggjorven/FlareSolverr-Aggregate/pkgs/container/flaresolverr-aggregate).
-Available tags include `latest`, `nightly`, and version tags. If you are building this fork, build the image from this repository's Dockerfile and use your own image tag.
-
-The recommended setup is Docker Compose. The complete `compose.yaml` in this repository starts FlareSolverr, Byparr, Trawl, Solverr, Momentarr, CloudflareBypassForScraping, and the aggregate:
+The recommended setup is Docker Compose. The supplied `compose.yaml` builds this fork's aggregate image locally and starts FlareSolverr, Byparr, Trawl, Solverr, Momentarr, CloudflareBypassForScraping, and the aggregate:
 
 ```sh
-docker compose up -d
+docker compose up -d --build
 ```
 
 The aggregate is available at `http://localhost:8191/v1`. Point Prowlarr or another FlareSolverr-compatible client at that URL.
+
+Pre-built images from the upstream project are published to the GitHub Container Registry at
+[`ghcr.io/ggjorven/flaresolverr-aggregate`](https://github.com/Ggjorven/FlareSolverr-Aggregate/pkgs/container/flaresolverr-aggregate).
+Those upstream images do not contain the changes in this fork; use the local Compose build above or publish this fork's own image.
 
 ## Configuration
 
