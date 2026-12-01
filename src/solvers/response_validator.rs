@@ -31,6 +31,19 @@ pub fn validate_response(data: &Value) -> Result<(), String> {
         return Err(format!("target returned server error HTTP {status}"));
     }
 
+    if let Some(headers) = solution.get("headers").and_then(Value::as_object) {
+        let challenge_header = headers.iter().any(|(name, value)| {
+            name.eq_ignore_ascii_case("cf-mitigated")
+                && value
+                    .as_str()
+                    .map(|value| value.eq_ignore_ascii_case("challenge"))
+                    .unwrap_or(false)
+        });
+        if challenge_header {
+            return Err("response header cf-mitigated: challenge".to_string());
+        }
+    }
+
     let html = solution
         .get("response")
         .and_then(Value::as_str)
@@ -132,6 +145,19 @@ mod tests {
             "<html><title>Just a moment...</title><script src='/cdn-cgi/challenge-platform'></script></html>"
         ))
         .is_err());
+    }
+
+    #[test]
+    fn rejects_cloudflare_challenge_response_header() {
+        let value = json!({
+            "status": "ok",
+            "solution": {
+                "status": 200,
+                "headers": {"cf-mitigated": "challenge"},
+                "response": "<html>content</html>"
+            }
+        });
+        assert!(validate_response(&value).is_err());
     }
 
     #[test]
