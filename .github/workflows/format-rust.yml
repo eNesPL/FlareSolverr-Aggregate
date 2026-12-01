@@ -1,0 +1,39 @@
+name: Format Rust
+
+on:
+  push:
+    branches:
+      - feat/add-solverr-momentarr-cf-bypass
+
+permissions:
+  contents: write
+
+jobs:
+  format:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: feat/add-solverr-momentarr-cf-bypass
+          fetch-depth: 0
+
+      - name: Install nightly Rust and rustfmt
+        uses: dtolnay/rust-toolchain@nightly
+        with:
+          components: rustfmt
+
+      - name: Apply rustfmt
+        run: cargo fmt --all
+
+      - name: Commit formatting changes
+        run: |
+          if git diff --quiet; then
+            echo "Rust formatting is already clean."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add '*.rs'
+          git commit -m "style: apply rustfmt"
+          git push origin HEAD:feat/add-solverr-momentarr-cf-bypass
