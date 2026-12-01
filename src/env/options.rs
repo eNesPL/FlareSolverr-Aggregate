@@ -3,7 +3,7 @@ use std::env;
 use thiserror::Error;
 use url::Url;
 
-use crate::{logging::LogLevel};
+use crate::logging::LogLevel;
 
 /////////////////////////////////////////////////////
 // EnvError
@@ -14,12 +14,8 @@ pub enum EnvError {
     InvalidLogLevel { log_level: String },
     #[error("Expected PORT to be a 16 bit unsigned integer, got: {port}")]
     InvalidPort { port: String },
-    #[error("FLARESOLVERR_URL is set to an invalid url \"{url}\", error: {error}")]
-    InvalidFlaresolverrUrl { url: String, error: url::ParseError },
-    #[error("BYPARR_URL is set to an invalid url \"{url}\", error: {error}")]
-    InvalidByparrUrl { url: String, error: url::ParseError },
-    #[error("TRAWL_URL is set to an invalid url \"{url}\", error: {error}")]
-    InvalidTrawlUrl { url: String, error: url::ParseError },
+    #[error("{variable} is set to an invalid url \"{url}\", error: {error}")]
+    InvalidSolverUrl { variable: String, url: String, error: url::ParseError },
 }
 
 /////////////////////////////////////////////////////
@@ -32,16 +28,22 @@ pub struct EnvOptions {
     pub flaresolverr_url: Option<Url>,
     pub byparr_url: Option<Url>,
     pub trawl_url: Option<Url>,
+    pub solverr_url: Option<Url>,
+    pub momentarr_url: Option<Url>,
+    pub cloudflare_bypass_url: Option<Url>,
 }
 
 impl Default for EnvOptions {
     fn default() -> Self {
         Self {
             log_level: LogLevel::Info,
-            port: 8091,
+            port: 8191,
             flaresolverr_url: None,
             byparr_url: None,
             trawl_url: None,
+            solverr_url: None,
+            momentarr_url: None,
+            cloudflare_bypass_url: None,
         }
     }
 }
@@ -52,20 +54,32 @@ impl EnvOptions {
 
         let log_level = Self::parse_log_level()?;
         let port = Self::parse_port()?;
-        let flaresolverr_url = Self::parse_flaresolverr_url()?;
-        let byparr_url = Self::parse_byparr_url()?;
-        let trawl_url = Self::parse_trawl_url()?;
+        let flaresolverr_url = Self::parse_url("FLARESOLVERR_URL")?;
+        let byparr_url = Self::parse_url("BYPARR_URL")?;
+        let trawl_url = Self::parse_url("TRAWL_URL")?;
+        let solverr_url = Self::parse_url("SOLVERR_URL")?;
+        let momentarr_url = Self::parse_url("MOMENTARR_URL")?;
+        let cloudflare_bypass_url = Self::parse_url("CLOUDFLARE_BYPASS_URL")?;
 
-        if flaresolverr_url.is_none() && byparr_url.is_none() && trawl_url.is_none() {
-            warning!("No proxy url set up, set FLARESOLVERR_URL, BYPARR_URL or TRAWL_URL.");
+        if flaresolverr_url.is_none()
+            && byparr_url.is_none()
+            && trawl_url.is_none()
+            && solverr_url.is_none()
+            && momentarr_url.is_none()
+            && cloudflare_bypass_url.is_none()
+        {
+            warning!("No solver url set. Configure at least one of FLARESOLVERR_URL, BYPARR_URL, TRAWL_URL, SOLVERR_URL, MOMENTARR_URL or CLOUDFLARE_BYPASS_URL.");
         }
 
         Ok(Self {
             log_level: log_level.unwrap_or(default.log_level),
             port: port.unwrap_or(default.port),
-            flaresolverr_url: flaresolverr_url,
-            byparr_url: byparr_url,
-            trawl_url: trawl_url,
+            flaresolverr_url,
+            byparr_url,
+            trawl_url,
+            solverr_url,
+            momentarr_url,
+            cloudflare_bypass_url,
         })
     }
 
@@ -79,7 +93,7 @@ impl EnvOptions {
             "info" => Ok(Some(LogLevel::Info)),
             "warning" => Ok(Some(LogLevel::Warn)),
             "error" => Ok(Some(LogLevel::Error)),
-            _ => Err(EnvError::InvalidLogLevel { log_level: log_level }),
+            _ => Err(EnvError::InvalidLogLevel { log_level }),
         }
     }
 
@@ -88,53 +102,22 @@ impl EnvOptions {
             return Ok(None);
         };
 
-        let port = port.parse::<u16>().map_err(|_error| EnvError::InvalidPort { port: port })?;
-
-        Ok(Some(port))
+        let parsed = port.parse::<u16>()
+            .map_err(|_| EnvError::InvalidPort { port })?;
+        Ok(Some(parsed))
     }
 
-    fn parse_flaresolverr_url() -> Result<Option<Url>, EnvError> {
-        let Ok(flaresolverr_url) = env::var("FLARESOLVERR_URL") else {
+    fn parse_url(variable: &str) -> Result<Option<Url>, EnvError> {
+        let Ok(value) = env::var(variable) else {
             return Ok(None);
         };
 
-        let flaresolverr_url = Url::parse(flaresolverr_url.as_str()).map_err(|error| {
-            return EnvError::InvalidFlaresolverrUrl {
-                url: flaresolverr_url,
-                error: error,
-            };
+        let url = Url::parse(&value).map_err(|error| EnvError::InvalidSolverUrl {
+            variable: variable.to_string(),
+            url: value,
+            error,
         })?;
 
-        Ok(Some(flaresolverr_url))
-    }
-
-    fn parse_byparr_url() -> Result<Option<Url>, EnvError> {
-        let Ok(byparr_url) = env::var("BYPARR_URL") else {
-            return Ok(None);
-        };
-
-        let byparr_url = Url::parse(byparr_url.as_str()).map_err(|error| {
-            return EnvError::InvalidByparrUrl {
-                url: byparr_url,
-                error: error,
-            };
-        })?;
-
-        Ok(Some(byparr_url))
-    }
-
-    fn parse_trawl_url() -> Result<Option<Url>, EnvError> {
-        let Ok(trawl_url) = env::var("TRAWL_URL") else {
-            return Ok(None);
-        };
-
-        let trawl_url = Url::parse(trawl_url.as_str()).map_err(|error| {
-            return EnvError::InvalidTrawlUrl {
-                url: trawl_url,
-                error: error,
-            };
-        })?;
-
-        Ok(Some(trawl_url))
+        Ok(Some(url))
     }
 }
