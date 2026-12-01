@@ -1,96 +1,77 @@
 # FlareSolverr Aggregate
 
-A very simple docker container that can have multiple cloudflare solvers and aggregates them into 1 endpoint.
+A simple Docker service that combines multiple Cloudflare challenge solvers behind one FlareSolverr-compatible `/v1` endpoint.
 
-## Support for
+## Supported backends
 
-- [FlareSolverr](https://github.com/Flaresolverr/Flaresolverr) (obviously)
-- [Byparr](https://github.com/ThePhaseless/Byparr)
-- [Trawl](https://github.com/germondai/trawl)
-- [CloudflareBypassForScraping](https://github.com/sarperavci/CloudflareBypassForScraping) // TODO
+- [FlareSolverr](https://github.com/FlareSolverr/FlareSolverr) — native FlareSolverr API.
+- [Byparr](https://github.com/ThePhaseless/Byparr) — native FlareSolverr API.
+- [Trawl](https://github.com/germondai/trawl) — native FlareSolverr API.
+- [Solverr](https://github.com/unseensnick/Solverr) — native FlareSolverr API, with Chromium/Camoufox fallback.
+- [Momentarr](https://github.com/drumandbytes/momentarr) — native FlareSolverr-compatible caching and request-serialization proxy. The recommended Compose stack places it in front of Solverr.
+- [CloudflareBypassForScraping](https://github.com/sarperavci/CloudflareBypassForScraping) — integrated through an adapter for `request.get`, combining its `/html` and `/cookies` endpoints. Session commands and non-GET FlareSolverr commands are not supported by this adapter.
+
+The aggregate races enabled backends for `request.*` commands and returns the first successful result. Session commands are forwarded to the first configured backend. For that reason, the recommended stack keeps Momentarr as the Solverr-facing backend; setting `SOLVERR_URL` as well makes Solverr race Momentarr directly and can bypass Momentarr's cache.
 
 ## Installation
 
-Pre-built images are published to the GitHub Container Registry at
+Pre-built images from the upstream project are published to the GitHub Container Registry at
 [`ghcr.io/ggjorven/flaresolverr-aggregate`](https://github.com/Ggjorven/FlareSolverr-Aggregate/pkgs/container/flaresolverr-aggregate).
-Available tags: `latest` (newest release), `nightly` (latest `dev` build), and per-version tags (e.g. `0.1.0-alpha2`).
+Available tags include `latest`, `nightly`, and version tags. If you are building this fork, build the image from this repository's Dockerfile and use your own image tag.
 
-The recommended way to run is with Docker Compose. Create a `compose.yaml`:
-
-```yaml
-services:
-  flaresolverr:
-    image: ghcr.io/flaresolverr/flaresolverr:latest
-    container_name: flaresolverr
-    environment:
-      - LOG_LEVEL=info
-      - PORT=8192
-    restart: unless-stopped
-
-  byparr:
-    image: ghcr.io/thephaseless/byparr:latest
-    container_name: byparr
-    environment:
-      - LOG_LEVEL=info
-      - PORT=8193
-    restart: unless-stopped
-
-  trawl:
-    image: ghcr.io/germondai/trawl:latest
-    container_name: trawl
-    environment:
-      - LOG_LEVEL=info
-      - PORT=8194
-    restart: unless-stopped
-
-  flaresolverr-aggregate:
-    image: ghcr.io/ggjorven/flaresolverr-aggregate:latest
-    container_name: flaresolverr-aggregate
-    environment:
-      - LOG_LEVEL=info
-      - FLARESOLVERR_URL=http://flaresolverr:8192/v1
-      - BYPARR_URL=http://byparr:8193/v1
-      - TRAWL_URL=http://trawl:8194/v1
-    ports:
-      - 8191:8191
-    depends_on:
-      - flaresolverr
-      - byparr
-      - trawl
-    restart: unless-stopped
-
-```
-
-Then start it:
+The recommended setup is Docker Compose. The complete `compose.yaml` in this repository starts FlareSolverr, Byparr, Trawl, Solverr, Momentarr, CloudflareBypassForScraping, and the aggregate:
 
 ```sh
 docker compose up -d
 ```
 
+The aggregate is available at `http://localhost:8191/v1`. Point Prowlarr or another FlareSolverr-compatible client at that URL.
+
 ## Configuration
 
-The container is configured through environment variables:
+All backends are optional. Set one or more of these environment variables on the aggregate container:
+
+| Variable | Description |
+|---|---|
+| `FLARESOLVERR_URL` | FlareSolverr endpoint, normally ending in `/v1`. |
+| `BYPARR_URL` | Byparr endpoint, normally ending in `/v1`. |
+| `TRAWL_URL` | Trawl endpoint, normally ending in `/v1`. |
+| `SOLVERR_URL` | Solverr endpoint, normally ending in `/v1`. |
+| `MOMENTARR_URL` | Momentarr endpoint, normally ending in `/v1`. |
+| `CLOUDFLARE_BYPASS_URL` | CloudflareBypassForScraping base URL, without a path suffix (for example `http://cloudflare-bypass:8000`). |
+
+Other settings:
 
 | Variable | Default | Description |
-|---|---|---|
-| `PUID` | `1000` | The user the program runs as |
-| `PGID` | `1000` | The group the program runs as |
-| `TZ` | `UTC` | The timezone the container runs with |
-| `LOG_LEVEL` | `info` | Log verbosity: `debug` / `info` / `warning` / `error` |
-| `PORT` | `8191` | Port the API is exposed on |
-| `FLARESOLVERR_URL` | - | FlareSolverr endpoint (may be empty) |
-| `BYPARR_URL` | - | Byparr endpoint (may be empty) |
-| `TRAWL_URL` | - | Trawl endpoint (may be empty) |
+|---|---:|---|
+| `PUID` | `1000` | Runtime user ID. |
+| `PGID` | `1000` | Runtime group ID. |
+| `TZ` | `UTC` | Container timezone. |
+| `LOG_LEVEL` | `info` | Log verbosity: `debug`, `info`, `warning`, or `error`. |
+| `PORT` | `8191` | Aggregate API port. |
+
+### CloudflareBypassForScraping adapter limitations
+
+The adapter uses the upstream `/html?url=...` and `/cookies?url=...` endpoints and wraps their output in a FlareSolverr-shaped response. It currently handles `request.get` only. Other request commands and `sessions.*` commands return an error from this backend, allowing another enabled backend to handle the request. The upstream service's cookie cache is enabled in the supplied Compose configuration.
+
+### Solverr and Momentarr
+
+Solverr implements the FlareSolverr `/v1` API and can be used directly by setting `SOLVERR_URL`. Momentarr also implements that API and can sit in front of any compatible solver using `BACKEND_URL`. The supplied Compose configuration runs Solverr behind Momentarr so repeat requests can reuse clearance cookies and concurrent requests are serialized.
+
+To test Solverr directly, set `SOLVERR_URL=http://solverr:8191/v1` on the aggregate. Be aware that the aggregate races enabled solvers, so enabling both `SOLVERR_URL` and `MOMENTARR_URL` can cause requests to reach Solverr without passing through Momentarr.
 
 ## Usage
 
-This container follows the same **FlareSolverr** standard that [FlareSolverr](https://github.com/Flaresolverr/Flaresolverr), [Byparr](https://github.com/ThePhaseless/Byparr/) and [Trawl](https://github.com/germondai/trawl) use.  
-For a more complete reference see [FlareSolverr's README](https://github.com/Flaresolverr/Flaresolverr#commands).
+The public API remains FlareSolverr-compatible. For example:
 
-## Contributing
+```sh
+curl -sS http://localhost:8191/v1 \
+  -H 'Content-Type: application/json' \
+  -d '{"cmd":"request.get","url":"https://example.com","maxTimeout":60000}'
+```
 
-Contributions are highly appreciated, please follow the [CONTRIBUTING GUIDELINES](./CONTRIBUTING.md) to make a quality contribution.
+See the [FlareSolverr command reference](https://github.com/FlareSolverr/FlareSolverr#commands) for the standard request format.
 
 ## License
 
-This project is licensed under the **MIT LICENSE**. See [LICENSE](LICENSE.txt) for the full license text.
+This repository's aggregate code is licensed under the MIT License. The external solver containers retain their own licenses and are not bundled into this repository's source.
