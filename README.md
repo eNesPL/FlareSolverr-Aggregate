@@ -10,12 +10,14 @@ A simple Docker service that combines multiple Cloudflare challenge solvers behi
 - [Solverr](https://github.com/unseensnick/Solverr) — native FlareSolverr API, with Chromium/Camoufox fallback.
 - [Momentarr](https://github.com/drumandbytes/momentarr) — native FlareSolverr-compatible caching and request-serialization proxy. The recommended Compose stack places it in front of Solverr.
 - [CloudflareBypassForScraping](https://github.com/sarperavci/CloudflareBypassForScraping) — integrated through an adapter for `request.get`, combining its `/html` and `/cookies` endpoints. Session commands and non-GET FlareSolverr commands are not supported by this adapter.
+- [FlareSolverr-Go](https://github.com/Rorqualx/flaresolverr-go) — independent Go implementation of the FlareSolverr API, configured as a standard `/v1` backend.
+- [cf-solver](https://github.com/North-web-dev/cf-solver) — local TLS/HTTP2 fingerprinting plus Camoufox browser fallback. Integrated through an adapter for `request.get` and `request.post`; session commands are not supported.
 
 The aggregate races enabled backends for `request.*` commands and returns the first successful result. Session commands are forwarded to the first configured backend. For that reason, the recommended stack keeps Momentarr as the Solverr-facing backend; setting `SOLVERR_URL` as well makes Solverr race Momentarr directly and can bypass Momentarr's cache.
 
 ## Installation
 
-The recommended setup is Docker Compose. The supplied `compose.yaml` builds this fork's aggregate image locally and starts FlareSolverr, Byparr, Trawl, Solverr, Momentarr, CloudflareBypassForScraping, and the aggregate:
+The recommended setup is Docker Compose. The supplied `compose.yaml` builds this fork's aggregate image and the cf-solver service locally, and starts FlareSolverr, Byparr, Trawl, Solverr, Momentarr, CloudflareBypassForScraping, FlareSolverr-Go, cf-solver, and the aggregate:
 
 ```sh
 docker compose up -d --build
@@ -39,6 +41,10 @@ All backends are optional. Set one or more of these environment variables on the
 | `SOLVERR_URL` | Solverr endpoint, normally ending in `/v1`. |
 | `MOMENTARR_URL` | Momentarr endpoint, normally ending in `/v1`. |
 | `CLOUDFLARE_BYPASS_URL` | CloudflareBypassForScraping base URL, without a path suffix (for example `http://cloudflare-bypass:8000`). |
+| `FLARESOLVERR_GO_URL` | FlareSolverr-Go endpoint, normally ending in `/v1`. |
+| `CF_SOLVER_URL` | cf-solver base URL, without a path suffix (for example `http://cf-solver:8000`). |
+| `CF_SOLVER_API_KEY` | Optional API key sent as `X-API-Key` to cf-solver. |
+| `CF_SOLVER_PROXY` | Optional default outbound proxy URL for cf-solver. A request-level FlareSolverr proxy takes precedence. |
 
 Other settings:
 
@@ -49,6 +55,16 @@ Other settings:
 | `TZ` | `UTC` | Container timezone. |
 | `LOG_LEVEL` | `info` | Log verbosity: `debug`, `info`, `warning`, or `error`. |
 | `PORT` | `8191` | Aggregate API port. |
+
+### cf-solver adapter limitations
+
+The adapter translates FlareSolverr `request.get` and `request.post` commands into the upstream `POST /solve` API. It forwards request headers and proxy settings, and maps the returned HTML, cookies, status and user-agent into a FlareSolverr-shaped response. It does not support FlareSolverr `sessions.*` commands or other request methods.
+
+The upstream cf-solver repository does not currently provide a Docker image. The included `docker/cf-solver/Dockerfile` builds a small service image from its GitHub source, installs its Python dependencies and fetches the Camoufox browser. The service can be protected with `API_KEY`; configure the same value as `CF_SOLVER_API_KEY` on the aggregate. If your target requires an outbound proxy, set `CF_SOLVER_PROXY` or pass a proxy in the FlareSolverr request. The browser and HTTP client must use the same proxy because Cloudflare clearance is bound to the egress IP and user-agent.
+
+### FlareSolverr-Go
+
+FlareSolverr-Go implements the standard FlareSolverr API and is registered as a normal backend. The supplied Compose service uses a browser pool of two instances and a 300-second maximum timeout. Its cookie expiry field is named `expires` rather than Python FlareSolverr's `expiry`; clients that inspect cookie expiry should accept either name.
 
 ### CloudflareBypassForScraping adapter limitations
 

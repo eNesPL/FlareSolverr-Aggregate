@@ -31,6 +31,10 @@ pub struct EnvOptions {
     pub solverr_url: Option<Url>,
     pub momentarr_url: Option<Url>,
     pub cloudflare_bypass_url: Option<Url>,
+    pub flaresolverr_go_url: Option<Url>,
+    pub cf_solver_url: Option<Url>,
+    pub cf_solver_api_key: Option<String>,
+    pub cf_solver_proxy: Option<String>,
 }
 
 impl Default for EnvOptions {
@@ -44,6 +48,10 @@ impl Default for EnvOptions {
             solverr_url: None,
             momentarr_url: None,
             cloudflare_bypass_url: None,
+            flaresolverr_go_url: None,
+            cf_solver_url: None,
+            cf_solver_api_key: None,
+            cf_solver_proxy: None,
         }
     }
 }
@@ -60,6 +68,10 @@ impl EnvOptions {
         let solverr_url = Self::parse_url("SOLVERR_URL")?;
         let momentarr_url = Self::parse_url("MOMENTARR_URL")?;
         let cloudflare_bypass_url = Self::parse_url("CLOUDFLARE_BYPASS_URL")?;
+        let flaresolverr_go_url = Self::parse_url("FLARESOLVERR_GO_URL")?;
+        let cf_solver_url = Self::parse_url("CF_SOLVER_URL")?;
+        let cf_solver_api_key = Self::parse_optional_string("CF_SOLVER_API_KEY");
+        let cf_solver_proxy = Self::parse_optional_string("CF_SOLVER_PROXY");
 
         if flaresolverr_url.is_none()
             && byparr_url.is_none()
@@ -67,8 +79,10 @@ impl EnvOptions {
             && solverr_url.is_none()
             && momentarr_url.is_none()
             && cloudflare_bypass_url.is_none()
+            && flaresolverr_go_url.is_none()
+            && cf_solver_url.is_none()
         {
-            warning!("No solver url set. Configure at least one of FLARESOLVERR_URL, BYPARR_URL, TRAWL_URL, SOLVERR_URL, MOMENTARR_URL or CLOUDFLARE_BYPASS_URL.");
+            warning!("No solver url set. Configure at least one solver backend URL.");
         }
 
         Ok(Self {
@@ -80,6 +94,10 @@ impl EnvOptions {
             solverr_url,
             momentarr_url,
             cloudflare_bypass_url,
+            flaresolverr_go_url,
+            cf_solver_url,
+            cf_solver_api_key,
+            cf_solver_proxy,
         })
     }
 
@@ -119,5 +137,9 @@ impl EnvOptions {
         })?;
 
         Ok(Some(url))
+    }
+
+    fn parse_optional_string(variable: &str) -> Option<String> {
+        env::var(variable).ok().filter(|value| !value.trim().is_empty())
     }
 }

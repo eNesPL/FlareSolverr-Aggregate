@@ -4,7 +4,7 @@ use reqwest::Client;
 use serde_json::Value;
 use tokio::task::JoinSet;
 
-use super::{CloudflareBypassSolver, FlareSolverrSolver, Solver};
+use super::{CfSolver, CloudflareBypassSolver, FlareSolverrSolver, Solver};
 use crate::env;
 
 /////////////////////////////////////////////////////
@@ -41,6 +41,17 @@ impl SolversState {
         }
         if let Some(url) = &environment.cloudflare_bypass_url {
             solvers.push(Arc::new(CloudflareBypassSolver::new("cloudflare-bypass".to_string(), url.clone())));
+        }
+        if let Some(url) = &environment.flaresolverr_go_url {
+            solvers.push(Arc::new(FlareSolverrSolver::new("flaresolverr-go".to_string(), url.to_string())));
+        }
+        if let Some(url) = &environment.cf_solver_url {
+            solvers.push(Arc::new(CfSolver::new(
+                "cf-solver".to_string(),
+                url.clone(),
+                environment.cf_solver_api_key.clone(),
+                environment.cf_solver_proxy.clone(),
+            )));
         }
 
         info!("[proxy] Registered {} solver backend(s).", solvers.len());

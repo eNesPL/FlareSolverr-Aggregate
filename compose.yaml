@@ -62,6 +62,34 @@ services:
       - "8000"
     restart: unless-stopped
 
+  # Independent Go implementation of the FlareSolverr API.
+  flaresolverr-go:
+    image: rorqualx/flaresolverr-go:latest
+    container_name: flaresolverr-go
+    environment:
+      LOG_LEVEL: info
+      PORT: "8191"
+      BROWSER_POOL_SIZE: "2"
+      MAX_TIMEOUT: 300s
+    shm_size: 512mb
+    expose:
+      - "8191"
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    restart: unless-stopped
+
+  # cf-solver has a custom /solve API; build its service image from upstream.
+  cf-solver:
+    build:
+      context: .
+      dockerfile: docker/cf-solver/Dockerfile
+    container_name: cf-solver
+    expose:
+      - "8000"
+    restart: unless-stopped
+
   flaresolverr-aggregate:
     image: flaresolverr-aggregate:local
     build:
@@ -76,6 +104,10 @@ services:
       TRAWL_URL: http://trawl:8194/v1
       MOMENTARR_URL: http://momentarr:8191/v1
       CLOUDFLARE_BYPASS_URL: http://cloudflare-bypass:8000
+      FLARESOLVERR_GO_URL: http://flaresolverr-go:8191/v1
+      CF_SOLVER_URL: http://cf-solver:8000
+      # Optional: set CF_SOLVER_API_KEY and CF_SOLVER_PROXY when deploying
+      # cf-solver with authentication or a required outbound proxy.
       # Optional: use Solverr directly as another racing backend. This bypasses
       # Momentarr's cache, so leave it unset unless you explicitly want that.
       # SOLVERR_URL: http://solverr:8191/v1
@@ -87,4 +119,6 @@ services:
       - trawl
       - momentarr
       - cloudflare-bypass
+      - flaresolverr-go
+      - cf-solver
     restart: unless-stopped
