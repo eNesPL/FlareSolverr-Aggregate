@@ -72,6 +72,12 @@ fn challenge_marker(html: &str, status: u64) -> Option<&'static str> {
         "you are being rate limited",
         "verify you are human",
         "enable javascript and cookies to continue",
+        "sorry, you have been blocked",
+        "we have detected unusual activity",
+        "please complete the security check",
+        "your request has been blocked",
+        "automated requests are not allowed",
+        "are you a robot",
     ];
 
     if let Some(marker) = strong_phrases.iter().find(|marker| lower.contains(**marker)) {
