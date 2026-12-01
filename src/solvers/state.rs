@@ -134,15 +134,31 @@ impl SolversState {
         });
 
         let mut last_failure = "all configured solvers failed".to_string();
+        let deadline = tokio::time::Instant::now() + Duration::from_millis(timeout.max(1));
 
         for solver in ordered_solvers {
-            info!("[proxy] Trying backend '{}' for domain '{}'.", solver.name(), domain);
+            let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
+            if remaining.is_zero() {
+                last_failure = "request maxTimeout budget exhausted".to_string();
+                warning!("[proxy] No time remains to try backend '{}'.", solver.name());
+                break;
+            }
+            let remaining_ms = remaining.as_millis().min(u64::MAX as u128).max(1) as u64;
 
-            match solver
-                .request(self.client.clone(), payload.clone(), timeout)
-                .await
+            info!(
+                "[proxy] Trying backend '{}' for domain '{}' ({} ms remain).",
+                solver.name(),
+                domain,
+                remaining_ms
+            );
+
+            match tokio::time::timeout_at(
+                deadline,
+                solver.request(self.client.clone(), payload.clone(), remaining_ms),
+            )
+            .await
             {
-                Ok(value) => match validate_response(&value) {
+                Ok(Ok(value)) => match validate_response(&value) {
                     Ok(()) => {
                         self.record_result(&domain, solver.name(), true);
                         info!(
@@ -163,7 +179,7 @@ impl SolversState {
                         self.record_result(&domain, solver.name(), false);
                     }
                 },
-                Err(()) => {
+                Ok(Err(())) => {
                     warning!(
                         "[proxy] Backend '{}' failed for '{}'. Falling back.",
                         solver.name(),
@@ -171,6 +187,16 @@ impl SolversState {
                     );
                     last_failure = format!("{}: request failed", solver.name());
                     self.record_result(&domain, solver.name(), false);
+                }
+                Err(_) => {
+                    warning!(
+                        "[proxy] Backend '{}' timed out for '{}'; maxTimeout budget exhausted.",
+                        solver.name(),
+                        domain
+                    );
+                    last_failure = format!("{}: timeout", solver.name());
+                    self.record_result(&domain, solver.name(), false);
+                    break;
                 }
             }
         }
