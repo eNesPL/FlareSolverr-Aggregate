@@ -50,7 +50,7 @@ services:
     restart: unless-stopped
 
   # This project has its own /html and /cookies API, so the aggregate
-  # includes a small native adapter for request.get.
+  # includes a native adapter for request.get.
   cloudflare-bypass:
     image: ghcr.io/sarperavci/cloudflarebypassforscraping:latest
     container_name: cloudflare-bypass
@@ -63,7 +63,10 @@ services:
     restart: unless-stopped
 
   flaresolverr-aggregate:
-    image: ghcr.io/ggjorven/flaresolverr-aggregate:latest
+    image: flaresolverr-aggregate:local
+    build:
+      context: .
+      dockerfile: Dockerfile
     container_name: flaresolverr-aggregate
     environment:
       LOG_LEVEL: info
