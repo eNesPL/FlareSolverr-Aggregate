@@ -7,9 +7,7 @@ use std::{
 use reqwest::Client;
 use serde_json::Value;
 
-use super::{
-    CfSolver, CloudflareBypassSolver, FlareSolverrSolver, Solver, validate_response,
-};
+use super::{CfSolver, CloudflareBypassSolver, FlareSolverrSolver, Solver, validate_response};
 use crate::env;
 
 #[derive(Clone, Copy, Default)]
@@ -102,11 +100,7 @@ impl SolversState {
                 stats.clear();
             }
 
-            let entry = stats
-                .entry(domain.to_string())
-                .or_default()
-                .entry(solver.to_string())
-                .or_default();
+            let entry = stats.entry(domain.to_string()).or_default().entry(solver.to_string()).or_default();
 
             if success {
                 entry.successes = entry.successes.saturating_add(1);
@@ -150,29 +144,15 @@ impl SolversState {
             }
             let remaining_ms = remaining.as_millis().min(u64::MAX as u128).max(1) as u64;
 
-            info!(
-                "[proxy] Trying backend '{}' for domain '{}' ({} ms remain).",
-                solver.name(),
-                domain,
-                remaining_ms
-            );
+            info!("[proxy] Trying backend '{}' for domain '{}' ({} ms remain).", solver.name(), domain, remaining_ms);
 
-            match tokio::time::timeout_at(
-                deadline,
-                solver.request(self.client.clone(), payload.clone(), remaining_ms),
-            )
-            .await
-            {
+            match tokio::time::timeout_at(deadline, solver.request(self.client.clone(), payload.clone(), remaining_ms)).await {
                 Ok(Ok(value)) => match validate_response(&value) {
                     Ok(()) => {
                         self.record_result(&domain, solver.name(), true);
-                        info!(
-                            "[proxy] Backend '{}' returned a valid page for '{}'.",
-                            solver.name(),
-                            domain
-                        );
+                        info!("[proxy] Backend '{}' returned a valid page for '{}'.", solver.name(), domain);
                         return Ok(value);
-                    }
+                    },
                     Err(reason) => {
                         warning!(
                             "[proxy] Backend '{}' returned an invalid/challenged page for '{}': {}. Falling back.",
@@ -182,35 +162,23 @@ impl SolversState {
                         );
                         last_failure = format!("{}: {}", solver.name(), reason);
                         self.record_result(&domain, solver.name(), false);
-                    }
+                    },
                 },
                 Ok(Err(())) => {
-                    warning!(
-                        "[proxy] Backend '{}' failed for '{}'. Falling back.",
-                        solver.name(),
-                        domain
-                    );
+                    warning!("[proxy] Backend '{}' failed for '{}'. Falling back.", solver.name(), domain);
                     last_failure = format!("{}: request failed", solver.name());
                     self.record_result(&domain, solver.name(), false);
-                }
+                },
                 Err(_) => {
-                    warning!(
-                        "[proxy] Backend '{}' timed out for '{}'; maxTimeout budget exhausted.",
-                        solver.name(),
-                        domain
-                    );
+                    warning!("[proxy] Backend '{}' timed out for '{}'; maxTimeout budget exhausted.", solver.name(), domain);
                     last_failure = format!("{}: timeout", solver.name());
                     self.record_result(&domain, solver.name(), false);
                     break;
-                }
+                },
             }
         }
 
-        error!(
-            "[proxy] No backend returned a valid page for '{}'. Last failure: {}",
-            domain,
-            last_failure
-        );
+        error!("[proxy] No backend returned a valid page for '{}'. Last failure: {}", domain, last_failure);
         Err(())
     }
 

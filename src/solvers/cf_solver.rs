@@ -19,12 +19,7 @@ pub struct CfSolver {
 }
 
 impl CfSolver {
-    pub fn new(
-        name: String,
-        base_url: Url,
-        api_key: Option<String>,
-        default_proxy: Option<String>,
-    ) -> Self {
+    pub fn new(name: String, base_url: Url, api_key: Option<String>, default_proxy: Option<String>) -> Self {
         Self {
             name,
             base_url,
@@ -81,7 +76,9 @@ impl CfSolver {
 
 #[async_trait::async_trait]
 impl Solver for CfSolver {
-    fn name(&self) -> &str { &self.name }
+    fn name(&self) -> &str {
+        &self.name
+    }
 
     async fn request(&self, client: Client, payload: Value, timeout: u64) -> Result<Value, ()> {
         let command = payload.get("cmd").and_then(Value::as_str).unwrap_or("");
@@ -91,7 +88,7 @@ impl Solver for CfSolver {
             _ => {
                 warning!("[{}] Only request.get and request.post are supported (received {}).", self.name, command);
                 return Err(());
-            }
+            },
         };
 
         let target_url = payload.get("url").and_then(Value::as_str).ok_or_else(|| {
@@ -116,18 +113,11 @@ impl Solver for CfSolver {
         }
 
         if method == "POST" {
-            let post_data = payload
-                .get("postData")
-                .or_else(|| payload.get("data"))
-                .cloned()
-                .unwrap_or(Value::Null);
+            let post_data = payload.get("postData").or_else(|| payload.get("data")).cloned().unwrap_or(Value::Null);
             body.insert("data".to_string(), post_data);
         }
 
-        let mut request = client
-            .post(endpoint)
-            .json(&Value::Object(body))
-            .timeout(Duration::from_millis(timeout));
+        let mut request = client.post(endpoint).json(&Value::Object(body)).timeout(Duration::from_millis(timeout));
 
         if let Some(api_key) = &self.api_key {
             request = request.header("X-API-Key", api_key);
@@ -157,14 +147,8 @@ impl Solver for CfSolver {
             return Err(());
         }
 
-        let final_url = result
-            .get("url")
-            .and_then(Value::as_str)
-            .unwrap_or(target_url);
-        let status_code = result
-            .get("status")
-            .and_then(Value::as_u64)
-            .unwrap_or(200);
+        let final_url = result.get("url").and_then(Value::as_str).unwrap_or(target_url);
+        let status_code = result.get("status").and_then(Value::as_u64).unwrap_or(200);
         let html = result.get("body").and_then(Value::as_str).unwrap_or("");
         let user_agent = result.get("user_agent").and_then(Value::as_str).unwrap_or("");
         let host = Url::parse(target_url)
@@ -174,17 +158,9 @@ impl Solver for CfSolver {
         let cookies = Self::cookie_values(&result, &host);
 
         let mut headers = Map::new();
-        headers.insert(
-            "content-type".to_string(),
-            Value::String("text/html; charset=utf-8".to_string()),
-        );
+        headers.insert("content-type".to_string(), Value::String("text/html; charset=utf-8".to_string()));
 
-        info!(
-            "[{}] succeeded using {} (HTTP {}).",
-            self.name,
-            result.get("solved_by").and_then(Value::as_str).unwrap_or("unknown"),
-            status_code
-        );
+        info!("[{}] succeeded using {} (HTTP {}).", self.name, result.get("solved_by").and_then(Value::as_str).unwrap_or("unknown"), status_code);
 
         Ok(json!({
             "status": "ok",

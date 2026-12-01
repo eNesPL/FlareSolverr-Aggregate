@@ -42,10 +42,8 @@ impl Router {
         let router = axum::Router::new()
             // health
             .route("/health", routing::get(Self::health))
-
             // v1
             .route("/v1", routing::post(api::v1))
-
             .with_state(Arc::new(AppState::new(state, environment)));
 
         trace!("Created HTTP router.");

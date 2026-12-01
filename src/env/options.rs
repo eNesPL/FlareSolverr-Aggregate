@@ -120,8 +120,7 @@ impl EnvOptions {
             return Ok(None);
         };
 
-        let parsed = port.parse::<u16>()
-            .map_err(|_| EnvError::InvalidPort { port })?;
+        let parsed = port.parse::<u16>().map_err(|_| EnvError::InvalidPort { port })?;
         Ok(Some(parsed))
     }
 

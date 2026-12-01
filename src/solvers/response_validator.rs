@@ -4,10 +4,7 @@ use serde_json::Value;
 /// requested page rather than an unresolved anti-bot challenge.
 pub fn validate_response(data: &Value) -> Result<(), String> {
     if data.get("status").and_then(Value::as_str) != Some("ok") {
-        let message = data
-            .get("message")
-            .and_then(Value::as_str)
-            .unwrap_or("backend did not return status=ok");
+        let message = data.get("message").and_then(Value::as_str).unwrap_or("backend did not return status=ok");
         return Err(format!("backend status is not ok: {message}"));
     }
 
@@ -33,11 +30,7 @@ pub fn validate_response(data: &Value) -> Result<(), String> {
 
     if let Some(headers) = solution.get("headers").and_then(Value::as_object) {
         let challenge_header = headers.iter().any(|(name, value)| {
-            name.eq_ignore_ascii_case("cf-mitigated")
-                && value
-                    .as_str()
-                    .map(|value| value.eq_ignore_ascii_case("challenge"))
-                    .unwrap_or(false)
+            name.eq_ignore_ascii_case("cf-mitigated") && value.as_str().map(|value| value.eq_ignore_ascii_case("challenge")).unwrap_or(false)
         });
         if challenge_header {
             return Err("response header cf-mitigated: challenge".to_string());
@@ -84,24 +77,18 @@ fn challenge_marker(html: &str, status: u64) -> Option<&'static str> {
         return Some(*marker);
     }
 
-    let cloudflare_challenge = lower.contains("cf-chl-")
-        || lower.contains("challenge-platform")
-        || lower.contains("__cf_chl");
+    let cloudflare_challenge = lower.contains("cf-chl-") || lower.contains("challenge-platform") || lower.contains("__cf_chl");
     if cloudflare_challenge {
         return Some("Cloudflare challenge script");
     }
 
     let turnstile = lower.contains("cf-turnstile");
-    let captcha_context = lower.contains("captcha")
-        || lower.contains("challenge")
-        || lower.contains("robot");
+    let captcha_context = lower.contains("captcha") || lower.contains("challenge") || lower.contains("robot");
     if turnstile && captcha_context {
         return Some("Turnstile/CAPTCHA challenge");
     }
 
-    if status == 503
-        && (lower.contains("cloudflare") || lower.contains("challenge"))
-    {
+    if status == 503 && (lower.contains("cloudflare") || lower.contains("challenge")) {
         return Some("HTTP 503 challenge page");
     }
 
@@ -126,11 +113,7 @@ mod tests {
 
     #[test]
     fn accepts_normal_html() {
-        assert!(validate_response(&response(
-            200,
-            "<html><title>Shop</title><body>Products</body></html>"
-        ))
-        .is_ok());
+        assert!(validate_response(&response(200, "<html><title>Shop</title><body>Products</body></html>")).is_ok());
     }
 
     #[test]
@@ -146,11 +129,10 @@ mod tests {
 
     #[test]
     fn rejects_cloudflare_challenge_even_when_backend_says_ok() {
-        assert!(validate_response(&response(
-            200,
-            "<html><title>Just a moment...</title><script src='/cdn-cgi/challenge-platform'></script></html>"
-        ))
-        .is_err());
+        assert!(
+            validate_response(&response(200, "<html><title>Just a moment...</title><script src='/cdn-cgi/challenge-platform'></script></html>"))
+                .is_err()
+        );
     }
 
     #[test]
@@ -174,19 +156,17 @@ mod tests {
 
     #[test]
     fn does_not_reject_a_page_for_the_word_captcha_alone() {
-        assert!(validate_response(&response(
-            200,
-            "<html><body>Our support page explains how captcha works.</body></html>"
-        ))
-        .is_ok());
+        assert!(validate_response(&response(200, "<html><body>Our support page explains how captcha works.</body></html>")).is_ok());
     }
 
     #[test]
     fn rejects_non_ok_backend_status() {
-        assert!(validate_response(&json!({
-            "status": "error",
-            "message": "navigation failed"
-        }))
-        .is_err());
+        assert!(
+            validate_response(&json!({
+                "status": "error",
+                "message": "navigation failed"
+            }))
+            .is_err()
+        );
     }
 }
