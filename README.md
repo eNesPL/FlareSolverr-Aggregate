@@ -26,7 +26,7 @@ The validator checks that:
 
 A normal target 404 is allowed because it can be a genuine page returned by the website. Generic words such as `captcha` or `cloudflare` on their own do not cause rejection, to avoid false positives on ordinary content.
 
-When a backend fails or returns a page that fails validation, the aggregate tries the next backend. It returns the first **validated** page; if all backends fail validation, the aggregate returns an error instead of passing a challenge page to the caller.
+When a backend fails or returns a page that fails validation, the aggregate tries the next backend. It returns the first **validated** page; if all backends fail validation, the aggregate returns an error instead of passing a challenge page to the caller. The request's `maxTimeout` is a shared budget for all attempts, not a separate full timeout for every backend.
 
 Backend order is adaptive per target hostname. Momentarr is first by default when configured, preserving its cache/serialization role. The aggregate records only per-hostname success/failure counters in memory and prefers backends with a better observed success ratio on subsequent requests to that hostname. This history resets when the aggregate restarts; it does not persist URLs, cookies, HTML or request bodies. Ties retain the configured order.
 
