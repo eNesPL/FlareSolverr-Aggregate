@@ -21,6 +21,10 @@ impl FlareSolverrSolver {
 
 #[async_trait::async_trait]
 impl Solver for FlareSolverrSolver {
+    fn name(&self) -> &str {
+        &self.name
+    }
+
     async fn request(&self, client: Client, payload: Value, timeout: u64) -> Result<Value, ()> {
         let target = payload.get("url").and_then(Value::as_str).unwrap_or("?").to_string();
         info!("[{}] Trying: {}...", self.name, target);
