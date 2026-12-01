@@ -1,11 +1,11 @@
 use std::{sync::Arc, time::Duration};
 
-use serde_json::{Value};
 use reqwest::Client;
+use serde_json::Value;
 use tokio::task::JoinSet;
 
-use super::Solver;
-use crate::{env, solvers::FlareSolverrSolver};
+use super::{CloudflareBypassSolver, FlareSolverrSolver, Solver};
+use crate::env;
 
 /////////////////////////////////////////////////////
 // State
@@ -23,20 +23,29 @@ impl SolversState {
             .expect("Failed to build HTTP client");
 
         let mut solvers: Vec<Arc<dyn Solver>> = Vec::new();
-        if let Some(flaresolverr_url) = &environment.flaresolverr_url {
-            solvers.push(Arc::new(FlareSolverrSolver::new("flaresolverr".to_string(), flaresolverr_url.to_string())));
+
+        if let Some(url) = &environment.flaresolverr_url {
+            solvers.push(Arc::new(FlareSolverrSolver::new("flaresolverr".to_string(), url.to_string())));
         }
-        if let Some(byparr_url) = &environment.byparr_url {
-            solvers.push(Arc::new(FlareSolverrSolver::new("byparr".to_string(), byparr_url.to_string())));
+        if let Some(url) = &environment.byparr_url {
+            solvers.push(Arc::new(FlareSolverrSolver::new("byparr".to_string(), url.to_string())));
         }
-        if let Some(trawl_url) = &environment.trawl_url {
-            solvers.push(Arc::new(FlareSolverrSolver::new("trawl".to_string(), trawl_url.to_string())));
+        if let Some(url) = &environment.trawl_url {
+            solvers.push(Arc::new(FlareSolverrSolver::new("trawl".to_string(), url.to_string())));
+        }
+        if let Some(url) = &environment.solverr_url {
+            solvers.push(Arc::new(FlareSolverrSolver::new("solverr".to_string(), url.to_string())));
+        }
+        if let Some(url) = &environment.momentarr_url {
+            solvers.push(Arc::new(FlareSolverrSolver::new("momentarr".to_string(), url.to_string())));
+        }
+        if let Some(url) = &environment.cloudflare_bypass_url {
+            solvers.push(Arc::new(CloudflareBypassSolver::new("cloudflare-bypass".to_string(), url.clone())));
         }
 
-        Self {
-            client: client,
-            solvers: solvers,
-        }
+        info!("[proxy] Registered {} solver backend(s).", solvers.len());
+
+        Self { client, solvers }
     }
 
     pub async fn request_cmd(&self, payload: Value, timeout: u64) -> Result<Value, ()> {
@@ -57,16 +66,15 @@ impl SolversState {
         while let Some(res) = set.join_next().await {
             match res {
                 Ok(Ok(value)) => {
-                    // Winner found, cancel remaining tasks and return.
                     set.abort_all();
                     return Ok(value);
-                },
-                Ok(Err(_)) => {},                                     // This solver failed; wait for others.
-                Err(error) if error.is_cancelled() => return Err(()), // Expected after abort_all().
+                }
+                Ok(Err(_)) => {}
+                Err(error) if error.is_cancelled() => return Err(()),
                 Err(error) => {
                     warning!("[proxy] Task error: {}", error);
                     return Err(());
-                },
+                }
             }
         }
 
