@@ -97,6 +97,11 @@ impl SolversState {
 
     fn record_result(&self, domain: &str, solver: &str, success: bool) {
         if let Ok(mut stats) = self.stats.lock() {
+            // Keep the adaptive cache bounded for crawlers visiting many hosts.
+            if !stats.contains_key(domain) && stats.len() >= 2048 {
+                stats.clear();
+            }
+
             let entry = stats
                 .entry(domain.to_string())
                 .or_default()
